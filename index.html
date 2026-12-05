@@ -130,23 +130,42 @@
               <span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center text-sm">2</span>
               <h3 class="text-base font-bold text-slate-900">Dữ liệu nguồn (Excel / Google Sheet)</h3>
             </div>
-            <button onclick="useSampleData()" class="px-2.5 py-1 text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-md border border-indigo-200 transition shadow-sm">
-              <i class="fa-solid fa-bolt mr-1"></i> Thử dữ liệu mẫu (27 người)
-            </button>
           </div>
 
           <!-- Tabs chọn nguồn -->
-          <div class="flex border-b border-slate-200 mb-4">
-            <button id="tab-excel" class="px-4 py-2 text-sm font-semibold text-blue-600 border-b-2 border-blue-600 flex items-center">
-              <i class="fa-solid fa-file-excel mr-2 text-emerald-600"></i> File Excel (.xlsx, .xls, .csv)
+          <div class="flex flex-wrap border-b border-slate-200 mb-4">
+            <button id="tab-preset" class="px-3.5 py-2 text-sm font-semibold text-blue-600 border-b-2 border-blue-600 flex items-center">
+              <i class="fa-solid fa-star mr-1.5 text-amber-500"></i> Link mẫu mặc định
             </button>
-            <button id="tab-gsheet" class="px-4 py-2 text-sm font-medium text-slate-500 hover:text-slate-700 flex items-center">
-              <i class="fa-solid fa-table mr-2 text-green-600"></i> Link Google Sheet
+            <button id="tab-excel" class="px-3.5 py-2 text-sm font-medium text-slate-500 hover:text-slate-700 flex items-center">
+              <i class="fa-solid fa-file-excel mr-1.5 text-emerald-600"></i> File Excel (.xlsx, .xls, .csv)
+            </button>
+            <button id="tab-gsheet" class="px-3.5 py-2 text-sm font-medium text-slate-500 hover:text-slate-700 flex items-center">
+              <i class="fa-solid fa-table mr-1.5 text-green-600"></i> Link Google Sheet
             </button>
           </div>
 
+          <!-- Panel 0 (Mặc định): Link mẫu cài đặt sẵn -->
+          <div id="panel-preset" class="space-y-3">
+            <div class="p-3.5 bg-blue-50 border border-blue-200 rounded-xl space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-blue-900 uppercase tracking-wider">Google Sheet mẫu cài đặt sẵn</span>
+                <a href="https://docs.google.com/spreadsheets/d/1kq7T9TFvY9dRvSIGCpA2wEV_rFHPGpRvViQ2_YtCmRQ/edit?usp=drivesdk" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3 py-1.5 bg-white hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg border border-blue-300 shadow-sm transition">
+                  <i class="fa-solid fa-arrow-up-right-from-square mr-1.5"></i> Mở Google Sheet mẫu
+                </a>
+              </div>
+              <p class="text-xs text-slate-700 leading-relaxed bg-white/80 p-2.5 rounded-lg border border-blue-100">
+                <i class="fa-solid fa-circle-info text-blue-600 mr-1"></i>
+                <b>Hướng dẫn:</b> Hãy điền danh sách mã nhân sự vào cột A và các thông tin cần thiết đang bỏ trống. Ô không điền sẽ được để khoảng trắng khi in.
+              </p>
+              <button id="btn-reload-preset" class="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition flex items-center justify-center">
+                <i class="fa-solid fa-rotate mr-1.5"></i> Cập nhật / Tải lại dữ liệu từ Link mẫu
+              </button>
+            </div>
+          </div>
+
           <!-- Panel 1: Upload Excel File -->
-          <div id="panel-excel">
+          <div id="panel-excel" class="hidden">
             <div id="excel-dropzone" class="border-2 border-dashed border-slate-300 hover:border-emerald-500 bg-slate-50/50 hover:bg-emerald-50/50 rounded-xl p-6 text-center cursor-pointer transition group">
               <input type="file" id="excel-file-input" accept=".xlsx, .xls, .csv" class="hidden">
               <div class="w-12 h-12 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-2 group-hover:scale-110 transition">

@@ -309,24 +309,24 @@ function renderDataSummary() {
   }
 
   if (previewContainer) {
-    const displayCols = state.headers.slice(0, 6);
+    const displayCols = state.headers;
     let html = `
-      <div class="mt-3 overflow-x-auto rounded border border-slate-200">
+      <div class="mt-3 overflow-x-auto overflow-y-auto max-h-64 rounded border border-slate-200">
         <table class="min-w-full text-xs text-left text-slate-600">
-          <thead class="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+          <thead class="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200 sticky top-0 z-10">
             <tr>
-              <th class="p-2">STT</th>
-              ${displayCols.map(h => `<th class="p-2">${h.raw}</th>`).join('')}
+              <th class="p-2 whitespace-nowrap bg-slate-100">STT</th>
+              ${displayCols.map(h => `<th class="p-2 whitespace-nowrap bg-slate-100">${h.raw}</th>`).join('')}
             </tr>
           </thead>
           <tbody>
     `;
 
-    state.excelData.slice(0, 4).forEach((row, idx) => {
+    state.excelData.forEach((row, idx) => {
       html += `
         <tr class="border-b border-slate-100 hover:bg-slate-50">
-          <td class="p-2 font-medium text-slate-400">${idx + 1}</td>
-          ${displayCols.map(h => `<td class="p-2 font-mono">${row[h.norm] || '<span class="text-slate-300 italic">trống</span>'}</td>`).join('')}
+          <td class="p-2 font-medium text-slate-400 whitespace-nowrap">${idx + 1}</td>
+          ${displayCols.map(h => `<td class="p-2 font-mono whitespace-nowrap">${row[h.norm] || '<span class="text-slate-300 italic">trống</span>'}</td>`).join('')}
         </tr>
       `;
     });
@@ -335,7 +335,7 @@ function renderDataSummary() {
           </tbody>
         </table>
       </div>
-      <p class="text-xs text-slate-500 mt-1 italic">* Bảo toàn số 0 ở đầu CCCD, SĐT và các kết quả tính từ hàm.</p>
+      <p class="text-xs text-slate-500 mt-1 italic">* Bảo toàn số 0 ở đầu CCCD, SĐT và các kết quả tính từ hàm. Kéo thanh trượt ngang/dọc để xem toàn bộ ${state.excelData.length} người.</p>
     `;
     previewContainer.innerHTML = html;
   }
@@ -357,7 +357,9 @@ function handleExcelUpload(file) {
   reader.readAsArrayBuffer(file);
 }
 
-async function handleGoogleSheetUrl(url) {
+const DEFAULT_PRESET_GSHEET_URL = 'https://docs.google.com/spreadsheets/d/1kq7T9TFvY9dRvSIGCpA2wEV_rFHPGpRvViQ2_YtCmRQ/edit?usp=drivesdk';
+
+async function handleGoogleSheetUrl(url, triggerBtnId = 'btn-fetch-gsheet', isAutoInit = false) {
   if (!url || !url.trim()) {
     showToast("Vui lòng nhập đường link Google Sheet hợp lệ.", "error");
     return;
@@ -371,7 +373,8 @@ async function handleGoogleSheetUrl(url) {
 
   const sheetId = match[1];
   const exportUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx`;
-  const btnFetch = document.getElementById('btn-fetch-gsheet');
+  const btnFetch = document.getElementById(triggerBtnId);
+  const originalBtnHtml = btnFetch ? btnFetch.innerHTML : '';
   if (btnFetch) {
     btnFetch.disabled = true;
     btnFetch.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Đang tải...`;
@@ -388,55 +391,65 @@ async function handleGoogleSheetUrl(url) {
     showToast(`Đã lấy dữ liệu từ Google Sheet thành công! Có ${state.excelData.length} người.`, 'success');
   } catch (err) {
     console.error("Lỗi tải Google Sheet:", err);
-    showErrorAlert(`Không thể tải trực tiếp từ Google Sheet: ${err.message}<br><br>💡 <b>Cách xử lý nhanh:</b> Vào Google Sheet > chọn <b>Tệp (File)</b> > <b>Tải xuống (Download)</b> > <b>Microsoft Excel (.xlsx)</b>, sau đó kéo thả file vừa tải vào tab "Tải file Excel" bên cạnh.`);
+    if (!isAutoInit) {
+      showErrorAlert(`Không thể tải trực tiếp từ Google Sheet: ${err.message}<br><br>💡 <b>Cách xử lý nhanh:</b> Vào Google Sheet > chọn <b>Tệp (File)</b> > <b>Tải xuống (Download)</b> > <b>Microsoft Excel (.xlsx)</b>, sau đó kéo thả file vừa tải vào tab "File Excel".`);
+    } else {
+      const statusContainer = document.getElementById('data-status-container');
+      if (statusContainer) {
+        statusContainer.innerHTML = `
+          <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+            <i class="fa-solid fa-triangle-exclamation mr-1"></i> Chưa thể tự động tải dữ liệu từ Link mẫu mặc định (${err.message}). Vui lòng bấm <b>Cập nhật / Tải lại dữ liệu từ Link mẫu</b> hoặc chọn tab File Excel.
+          </div>
+        `;
+      }
+    }
   } finally {
     if (btnFetch) {
       btnFetch.disabled = false;
-      btnFetch.innerHTML = `<i class="fa-solid fa-cloud-arrow-down mr-1"></i> Tải dữ liệu từ Google Sheet`;
+      btnFetch.innerHTML = originalBtnHtml;
     }
   }
 }
 
-function useSampleData() {
-  if (typeof SAMPLE_DATA !== 'undefined' && SAMPLE_DATA.length > 0) {
-    state.selectedSheetName = 'Thông tin';
-    state.excelData = SAMPLE_DATA;
-    state.headers = [
-      { raw: 'Congviec', norm: 'congviec' },
-      { raw: 'Thoihan', norm: 'thoihan' },
-      { raw: 'Thulao', norm: 'thulao' },
-      { raw: 'Ngay', norm: 'ngay' },
-      { raw: 'Thang', norm: 'thang' },
-      { raw: 'Nam', norm: 'nam' },
-      { raw: 'Hovaten', norm: 'hovaten' },
-      { raw: 'Namsinh', norm: 'namsinh' },
-      { raw: 'Thuongtru', norm: 'thuongtru' },
-      { raw: 'CCCD', norm: 'cccd' },
-      { raw: 'Ngaycap', norm: 'ngaycap' },
-      { raw: 'Noicap', norm: 'noicap' },
-      { raw: 'SDT', norm: 'sdt' },
-      { raw: 'CTV', norm: 'ctv' }
-    ];
-    renderDataSummary();
-    showToast("Đã tải dữ liệu mẫu gồm 27 người từ sheet 'Thông tin'!", "success");
-  } else {
-    showToast("Không tìm thấy tệp dữ liệu mẫu sample_data.js", "error");
-  }
+function loadPresetGoogleSheet(isAutoInit = false) {
+  return handleGoogleSheetUrl(DEFAULT_PRESET_GSHEET_URL, 'btn-reload-preset', isAutoInit);
 }
 
 // ==========================================
 // 4. QUY TẮC ĐIỀN THÔNG TIN & FORMATTING
 // ==========================================
 
+// Hàm suy luận giới tính từ CCCD 12 số theo quy ước pháp luật Việt Nam
+// (Điều 13 Thông tư 59/2021/TT-BCA: Chữ số thứ 4 chẵn = Nam, lẻ = Nữ)
+function getGenderFromCCCD(cccdStr) {
+  if (!cccdStr) return '';
+  const clean = String(cccdStr).replace(/\D/g, '');
+  if (clean.length >= 4) {
+    const digit = clean[3];
+    if (['0', '2', '4', '6', '8'].includes(digit)) return 'Nam';
+    if (['1', '3', '5', '7', '9'].includes(digit)) return 'Nữ';
+  }
+  return '';
+}
+
 function resolveFieldValue(tag, personData) {
   const normTag = normalizeKey(tag);
   let val = personData[normTag] !== undefined && personData[normTag] !== '' ? personData[normTag] : personData[tag];
   let valStr = (val !== undefined && val !== null) ? String(val).trim() : '';
 
+  // Nếu là trường Giới tính mà bị bỏ trống, tự động căn cứ theo số CCCD để xác định
+  if (normTag === 'gioitinh' && !valStr) {
+    const cccdVal = personData['cccd'] || personData['CCCD'] || personData['socccd'] || '';
+    const inferred = getGenderFromCCCD(cccdVal);
+    if (inferred) {
+      return inferred;
+    }
+  }
+
   if (!valStr) {
     if (['thulao', 'congviec', 'thoihan'].includes(normTag)) {
       return '............................................';
-    } else if (['ngay', 'thang', 'nam', 'ngaycap'].includes(normTag)) {
+    } else if (['ngay', 'thang', 'nam', 'ngaycap', 'gioitinh'].includes(normTag)) {
       return '.....';
     } else {
       return '';
@@ -464,6 +477,7 @@ function generateContractHTML(person, index) {
   
   let hovaten = resolveFieldValue('Hovaten', person);
   const namsinh = resolveFieldValue('Namsinh', person);
+  const gioitinh = resolveFieldValue('Gioitinh', person);
   const thuongtru = resolveFieldValue('Thuongtru', person);
   const cccd = resolveFieldValue('CCCD', person);
   const ngaycap = resolveFieldValue('Ngaycap', person);
@@ -517,7 +531,7 @@ function generateContractHTML(person, index) {
         <!-- BÊN B (CỘNG TÁC VIÊN) - CHỈ IN ĐẬM TÊN THEO MẪU WORD -->
         <div style="margin-bottom: 10pt;">
           <p class="paragraph-justify"><b>BÊN CỘNG TÁC VIÊN (BÊN B): <span class="font-bold">${hovaten}</span></b></p>
-          <p class="paragraph-justify">Năm sinh: ${namsinh} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Giới tính: Nam / Nữ</p>
+          <p class="paragraph-justify">Năm sinh: ${namsinh} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Giới tính: ${gioitinh}</p>
           <p class="paragraph-justify">Địa chỉ thường trú: ${thuongtru}</p>
           <p class="paragraph-justify">Số CCCD: ${cccd} &nbsp;&nbsp;&nbsp;&nbsp; Ngày cấp: ${ngaycap} &nbsp;&nbsp;&nbsp;&nbsp; Nơi cấp: ${noicap}</p>
           <p class="paragraph-justify">Điện thoại: ${sdt}</p>
@@ -861,32 +875,42 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  const tabPreset = document.getElementById('tab-preset');
   const tabExcel = document.getElementById('tab-excel');
   const tabGsheet = document.getElementById('tab-gsheet');
+  const panelPreset = document.getElementById('panel-preset');
   const panelExcel = document.getElementById('panel-excel');
   const panelGsheet = document.getElementById('panel-gsheet');
 
-  if (tabExcel && tabGsheet && panelExcel && panelGsheet) {
-    tabExcel.addEventListener('click', () => {
-      tabExcel.className = 'px-4 py-2 text-sm font-semibold text-blue-600 border-b-2 border-blue-600 flex items-center';
-      tabGsheet.className = 'px-4 py-2 text-sm font-medium text-slate-500 hover:text-slate-700 flex items-center';
-      panelExcel.classList.remove('hidden');
-      panelGsheet.classList.add('hidden');
-    });
+  const activeTabClass = 'px-3.5 py-2 text-sm font-semibold text-blue-600 border-b-2 border-blue-600 flex items-center';
+  const inactiveTabClass = 'px-3.5 py-2 text-sm font-medium text-slate-500 hover:text-slate-700 flex items-center';
 
-    tabGsheet.addEventListener('click', () => {
-      tabGsheet.className = 'px-4 py-2 text-sm font-semibold text-blue-600 border-b-2 border-blue-600 flex items-center';
-      tabExcel.className = 'px-4 py-2 text-sm font-medium text-slate-500 hover:text-slate-700 flex items-center';
-      panelGsheet.classList.remove('hidden');
-      panelExcel.classList.add('hidden');
-    });
+  function activateTab(selected) {
+    if (!tabPreset || !tabExcel || !tabGsheet || !panelPreset || !panelExcel || !panelGsheet) return;
+    tabPreset.className = selected === 'preset' ? activeTabClass : inactiveTabClass;
+    tabExcel.className = selected === 'excel' ? activeTabClass : inactiveTabClass;
+    tabGsheet.className = selected === 'gsheet' ? activeTabClass : inactiveTabClass;
+    panelPreset.classList.toggle('hidden', selected !== 'preset');
+    panelExcel.classList.toggle('hidden', selected !== 'excel');
+    panelGsheet.classList.toggle('hidden', selected !== 'gsheet');
+  }
+
+  if (tabPreset && tabExcel && tabGsheet) {
+    tabPreset.addEventListener('click', () => activateTab('preset'));
+    tabExcel.addEventListener('click', () => activateTab('excel'));
+    tabGsheet.addEventListener('click', () => activateTab('gsheet'));
+  }
+
+  const btnReloadPreset = document.getElementById('btn-reload-preset');
+  if (btnReloadPreset) {
+    btnReloadPreset.addEventListener('click', () => loadPresetGoogleSheet(false));
   }
 
   const btnFetchGsheet = document.getElementById('btn-fetch-gsheet');
   const inputGsheetUrl = document.getElementById('input-gsheet-url');
   if (btnFetchGsheet && inputGsheetUrl) {
     btnFetchGsheet.addEventListener('click', () => {
-      handleGoogleSheetUrl(inputGsheetUrl.value);
+      handleGoogleSheetUrl(inputGsheetUrl.value, 'btn-fetch-gsheet', false);
     });
   }
 
@@ -894,4 +918,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnStartProcess) {
     btnStartProcess.addEventListener('click', startBatchProcessing);
   }
+
+  // Tự động lấy dữ liệu từ Link Google Sheet mẫu mặc định khi mở trang
+  loadPresetGoogleSheet(true);
 });
