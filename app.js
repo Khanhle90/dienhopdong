@@ -359,6 +359,105 @@ function handleExcelUpload(file) {
 
 const DEFAULT_PRESET_GSHEET_URL = 'https://docs.google.com/spreadsheets/d/1kq7T9TFvY9dRvSIGCpA2wEV_rFHPGpRvViQ2_YtCmRQ/edit?usp=drivesdk';
 
+function fetchGoogleSheetViaJsonp(sheetId, sheetName) {
+  return new Promise((resolve, reject) => {
+    const cbName = '__gsheet_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+    const script = document.createElement('script');
+    const timeoutId = setTimeout(() => {
+      cleanup();
+      reject(new Error('Hết thời gian chờ phản hồi từ Google Sheet.'));
+    }, 15000);
+
+    function cleanup() {
+      clearTimeout(timeoutId);
+      if (script.parentNode) script.parentNode.removeChild(script);
+      try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
+    }
+
+    window[cbName] = function(resp) {
+      cleanup();
+      if (!resp || resp.status === 'error' || !resp.table) {
+        const msg = resp && resp.errors && resp.errors[0] ? resp.errors[0].detailed_message || resp.errors[0].message : 'Không đọc được sheet';
+        reject(new Error(msg));
+        return;
+      }
+      resolve(resp.table);
+    };
+
+    const sheetParam = sheetName ? `&sheet=${encodeURIComponent(sheetName)}` : '';
+    script.src = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json;responseHandler:${cbName}${sheetParam}`;
+    script.onerror = () => {
+      cleanup();
+      reject(new Error('Không thể kết nối tới Google Sheet. Hãy kiểm tra kết nối mạng hoặc quyền chia sẻ công khai.'));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+function parseGvizTableData(table, sheetName) {
+  const cols = table.cols || [];
+  const rows = table.rows || [];
+  if (cols.length < 2) {
+    throw new Error("Bảng dữ liệu không đủ cột (cần dữ liệu từ cột B trở đi).");
+  }
+
+  // Kiểm tra xem hàng 1 có nằm trong cols.label hay nằm ở rows[0]
+  const headers = [];
+  let dataStartRow = 0;
+  const colLabelsFromCols = cols.slice(1).map(c => String(c.label || '').trim());
+  const hasColLabels = colLabelsFromCols.some(l => l !== '');
+
+  if (hasColLabels) {
+    for (let c = 1; c < cols.length; c++) {
+      const raw = String(cols[c].label || '').trim();
+      if (raw) {
+        headers.push({ colIndex: c, raw, norm: normalizeKey(raw) });
+      }
+    }
+    dataStartRow = 0;
+  } else if (rows.length > 0) {
+    const firstRowCells = rows[0].c || [];
+    for (let c = 1; c < firstRowCells.length; c++) {
+      const cell = firstRowCells[c];
+      const raw = cell ? String(cell.f ?? cell.v ?? '').trim() : '';
+      if (raw) {
+        headers.push({ colIndex: c, raw, norm: normalizeKey(raw) });
+      }
+    }
+    dataStartRow = 1;
+  }
+
+  if (headers.length === 0) {
+    throw new Error("Không tìm thấy tiêu đề cột hợp lệ từ cột B trở đi ở dòng 1.");
+  }
+
+  const records = [];
+  for (let r = dataStartRow; r < rows.length; r++) {
+    const cells = rows[r].c || [];
+    const record = {};
+    let hasValue = false;
+
+    for (const h of headers) {
+      const cell = cells[h.colIndex];
+      let val = '';
+      if (cell && cell.v !== null && cell.v !== undefined) {
+        val = String(cell.f ?? cell.v).trim();
+      }
+      if (val !== '') hasValue = true;
+      record[h.norm] = val;
+      record[h.raw] = val;
+    }
+
+    if (hasValue) records.push(record);
+  }
+
+  state.selectedSheetName = sheetName;
+  state.headers = headers;
+  state.excelData = records;
+  renderDataSummary();
+  return records;
+}
+
 async function handleGoogleSheetUrl(url, triggerBtnId = 'btn-fetch-gsheet', isAutoInit = false) {
   if (!url || !url.trim()) {
     showToast("Vui lòng nhập đường link Google Sheet hợp lệ.", "error");
@@ -381,13 +480,35 @@ async function handleGoogleSheetUrl(url, triggerBtnId = 'btn-fetch-gsheet', isAu
   }
 
   try {
-    const response = await fetch(exportUrl);
-    if (!response.ok) {
-      throw new Error(`Google Sheet phản hồi lỗi mã ${response.status}. Hãy đảm bảo Sheet đã được chia sẻ công khai: 'Bất kỳ ai có đường liên kết đều có thể xem'.`);
+    let loaded = false;
+    try {
+      const response = await fetch(exportUrl);
+      if (response.ok) {
+        const buffer = await response.arrayBuffer();
+        const workbook = XLSX.read(buffer, { type: 'array' });
+        parseWorkbookData(workbook);
+        loaded = true;
+      }
+    } catch (fetchErr) {
+      console.warn("fetch() trực tiếp bị chặn (CORS/file://), chuyển sang JSONP gviz:", fetchErr.message);
     }
-    const buffer = await response.arrayBuffer();
-    const workbook = XLSX.read(buffer, { type: 'array' });
-    parseWorkbookData(workbook);
+
+    if (!loaded) {
+      let table = null;
+      let usedSheet = 'Thông tin';
+      try {
+        table = await fetchGoogleSheetViaJsonp(sheetId, 'Thông tin');
+      } catch (_) {
+        usedSheet = 'Sheet 1';
+        try {
+          table = await fetchGoogleSheetViaJsonp(sheetId, 'Sheet 1');
+        } catch (err2) {
+          throw new Error("Tên sheet không đúng quy tắc hoặc Google Sheet chưa mở quyền chia sẻ công khai ('Bất kỳ ai có đường liên kết đều có thể xem').");
+        }
+      }
+      parseGvizTableData(table, usedSheet);
+    }
+
     showToast(`Đã lấy dữ liệu từ Google Sheet thành công! Có ${state.excelData.length} người.`, 'success');
   } catch (err) {
     console.error("Lỗi tải Google Sheet:", err);
